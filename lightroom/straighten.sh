@@ -1,5 +1,8 @@
 #!/bin/bash
 # lr-autostraighten.sh  (v4)
+# bot: Auto-straighten photos with the Crop tool
+# option: How many photos? | 10
+# option: Seconds to wait after Auto (raise if photos stay at 0) | 2.5
 # Runs Lightroom Classic's Crop tool "Auto" straighten on a run of photos.
 #
 # Usage:   ./lr-autostraighten.sh [COUNT] [WAIT_SECONDS]

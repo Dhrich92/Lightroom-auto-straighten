@@ -1,0 +1,163 @@
+#!/bin/bash
+# bots - launcher for everything in "Bots & Automations".
+#
+#   bots                          menu: pick a bot with the arrow keys
+#   bots list                     list every tool and its bots
+#   bots <tool>                   list one tool's bots, e.g.  bots lightroom
+#   bots <tool> <bot> [options]   run a bot, e.g.  bots lightroom straighten 25
+#   bots cd                       go to the folder in Terminal
+#   bots open                     open the folder in Finder
+#   bots help                     show this help
+#
+# Adding bots: each tool is a folder (lowercase, no spaces), e.g. lightroom/,
+# premiere/, photoshop/. Each bot is a .sh script inside it, with this line
+# near the top so it shows in the list:
+#   # bot: what this bot does
+# and one line per setting the menu should ask for:
+#   # option: How many photos? | 10
+
+DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tools() {
+  for d in "$DIR"/*/; do
+    [ -d "$d" ] || continue
+    local n; n="$(basename "$d")"
+    case "$n" in _*|.*) continue ;; esac
+    echo "$n"
+  done
+}
+
+list_tool() {
+  local tool="$1" found=0
+  for f in "$DIR/$tool"/*.sh; do
+    [ -e "$f" ] || continue
+    found=1
+    local desc
+    desc="$(grep -m1 '^# bot:' "$f" | sed 's/^# bot:[[:space:]]*//')"
+    printf "    %-20s %s\n" "$(basename "$f" .sh)" "$desc"
+  done
+  [ $found -eq 0 ] && echo "    (no bots yet)"
+}
+
+list_all() {
+  echo "Bots & Automations"
+  echo
+  local any=0
+  while read -r t; do
+    [ -n "$t" ] || continue
+    any=1
+    echo "  $t"
+    list_tool "$t"
+    echo
+  done < <(tools)
+  [ $any -eq 0 ] && echo "  (no tools yet - make a folder like lightroom/ and put a bot script in it)" && echo
+  echo "Run:  bots <tool> <bot> [options]    e.g.  bots lightroom straighten 25"
+}
+
+
+# ---------- interactive menu ----------
+# Each bot can describe its settings with lines like:
+#   # option: How many photos? | 10
+# They're asked in order and passed to the bot as its arguments.
+
+ITEMS=(); DESCS=()
+collect() {
+  while read -r t; do
+    [ -n "$t" ] || continue
+    for f in "$DIR/$t"/*.sh; do
+      [ -e "$f" ] || continue
+      ITEMS+=("$t $(basename "$f" .sh)")
+      DESCS+=("$(grep -m1 '^# bot:' "$f" | sed 's/^# bot:[[:space:]]*//')")
+    done
+  done < <(tools)
+}
+
+draw() {
+  local i
+  printf '\033[H\033[2J'
+  echo "Bots & Automations   (up/down to move, Return to run, q to quit)"
+  echo
+  for ((i = 0; i < ${#ITEMS[@]}; i++)); do
+    local label; label="$(echo "${ITEMS[$i]}" | sed 's/ / > /')"
+    if [ "$i" -eq "$SEL" ]; then
+      printf '  \033[7m %-28s \033[0m  %s\n' "$label" "${DESCS[$i]}"
+    else
+      printf '   %-28s   %s\n' "$label" "${DESCS[$i]}"
+    fi
+  done
+}
+
+menu() {
+  collect
+  if [ ${#ITEMS[@]} -eq 0 ]; then list_all; return 0; fi
+  SEL=0
+  printf '\033[?25l'                       # hide cursor
+  trap 'printf "\033[?25h"; exit 130' INT
+  while true; do
+    draw
+    IFS= read -rsn1 k
+    if [ "$k" = $'\033' ]; then
+      IFS= read -rsn2 k
+      case "$k" in
+        '[A') SEL=$(( (SEL - 1 + ${#ITEMS[@]}) % ${#ITEMS[@]} )) ;;
+        '[B') SEL=$(( (SEL + 1) % ${#ITEMS[@]} )) ;;
+      esac
+    elif [ "$k" = "k" ]; then SEL=$(( (SEL - 1 + ${#ITEMS[@]}) % ${#ITEMS[@]} ))
+    elif [ "$k" = "j" ]; then SEL=$(( (SEL + 1) % ${#ITEMS[@]} ))
+    elif [ "$k" = "q" ]; then printf '\033[?25h\033[H\033[2J'; return 0
+    elif [ -z "$k" ]; then break            # Return
+    fi
+  done
+  printf '\033[?25h\033[H\033[2J'
+  trap - INT
+
+  local tool bot; tool="${ITEMS[$SEL]%% *}"; bot="${ITEMS[$SEL]#* }"
+  run_with_prompts "$tool" "$bot"
+}
+
+run_with_prompts() {
+  local tool="$1" bot="$2" script="$DIR/$1/$2.sh"
+  echo "$tool > $bot"
+  local d; d="$(grep -m1 '^# bot:' "$script" | sed 's/^# bot:[[:space:]]*//')"
+  [ -n "$d" ] && echo "$d"
+  echo
+  local args=() line q def ans
+  while IFS= read -r line; do
+    line="${line#\# option:}"
+    q="$(echo "${line%%|*}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    def=""
+    case "$line" in *"|"*) def="$(echo "${line#*|}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')" ;; esac
+    if [ -n "$def" ]; then read -r -p "$q [$def]: " ans </dev/tty; else read -r -p "$q: " ans </dev/tty; fi
+    args+=("${ans:-$def}")
+  done < <(grep '^# option:' "$script")
+  echo
+  echo "Running:  bots $tool $bot ${args[*]}"
+  echo
+  cd "$DIR/$tool" && exec bash "$script" "${args[@]}"
+}
+
+case "${1:-}" in
+  "") if [ -t 0 ] && [ -t 1 ]; then menu; else list_all; fi; exit 0 ;;
+  list|ls) list_all; exit 0 ;;
+  help|-h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  open) open "$DIR"; exit 0 ;;
+  cd) echo "Run 'bots cd' after install.sh has set up the command."; exit 0 ;;
+esac
+
+tool="$1"; shift
+if [ ! -d "$DIR/$tool" ] || [[ "$tool" == _* ]]; then
+  echo "No tool called '$tool'." >&2; echo >&2; list_all >&2; exit 1
+fi
+
+if [ -z "${1:-}" ] || [ "$1" = help ] || [ "$1" = list ]; then
+  echo "$tool bots:"; list_tool "$tool"
+  echo; echo "Run:  bots $tool <bot> [options]"
+  exit 0
+fi
+
+bot="${1%.sh}"; shift
+script="$DIR/$tool/$bot.sh"
+if [ ! -f "$script" ]; then
+  echo "No '$bot' bot in $tool." >&2; echo >&2; echo "$tool bots:" >&2; list_tool "$tool" >&2; exit 1
+fi
+cd "$DIR/$tool" && exec bash "$script" "$@"

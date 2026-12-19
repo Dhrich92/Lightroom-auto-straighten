@@ -1,0 +1,67 @@
+BOTS & AUTOMATIONS
+==================
+Everything in this folder runs through one Terminal command: bots
+
+
+ONE-TIME SETUP
+--------------
+Paste this into Terminal once, then open a new Terminal window:
+
+   "/Volumes/SSD EXT/Projects/Bots & Automations/install.sh"
+
+Also make sure Terminal is allowed under
+System Settings > Privacy & Security > Accessibility.
+
+
+EVERYDAY COMMANDS
+-----------------
+bots                               menu: arrow keys to pick a bot, Return to
+                                   run, then answer its questions (Return
+                                   keeps the default shown in [brackets])
+bots list                          list all your bots, grouped by app
+bots lightroom                     list just the Lightroom bots
+bots lightroom straighten 25       run a bot (here: straighten 25 photos)
+bots cd                            jump to this folder in Terminal
+bots open                          open this folder in Finder
+bots help                          show the command list
+
+
+LIGHTROOM: STRAIGHTEN
+---------------------
+1. Lightroom Classic, Develop module, select the FIRST photo to straighten.
+2. Run:  bots lightroom straighten 25      (25 = how many photos)
+3. Don't touch the mouse or keyboard while it runs.
+
+bots lightroom straighten 3       test run on 3 photos
+bots lightroom straighten 50 4    50 photos, waits 4s after Auto
+                                  (use if some photos stay at 0 degrees)
+
+Stop: Ctrl+C.   Undo a crop: Cmd+Z in Lightroom.
+If you see "swiftc: command not found", run:  xcode-select --install
+
+
+LIGHTROOM: HDR MERGE
+--------------------
+First time: do one HDR merge by hand (Photo > Photo Merge > HDR) with the
+settings you want, run  bots lightroom hdr  once, then restart Lightroom.
+
+1. Library module, open the folder with your brackets, press Cmd+D.
+2. Run:  bots lightroom hdr
+   (or Library > Plug-in Extras > Auto HDR Merge 5-star sets)
+3. Check the summary, then Merge (or Review first to see each set as a
+   collection under "Auto HDR").
+4. Hands off Lightroom while it runs. Already-merged/stacked sets are
+   skipped, so running it again only does what's left.
+
+
+ADDING A NEW BOT
+----------------
+1. Each app gets a folder here, lowercase, no spaces: lightroom, premiere,
+   photoshop, ...
+2. Put the bot script in it as a .sh file, e.g.  premiere/export.sh
+3. Near the top of the script add:   # bot: what it does
+4. For each setting the menu should ask, add a line (in argument order):
+      # option: How many clips? | 5
+   The part after | is the default.
+It then shows up in the `bots` menu and also runs directly with:
+   bots premiere export 5
